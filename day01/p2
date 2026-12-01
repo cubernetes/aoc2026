@@ -1,0 +1,1 @@
+sort|uniq -c|sort -n|head -3|cut -f8 -d\ |paste -sd\*|bc
