@@ -55,6 +55,21 @@ def build_relative_grid(C):
         i += 1
     return dict(grid)
 
+def print_grid(grid):
+    better_grid = []
+    i = 0
+    while i in grid:
+        better_grid.append([])
+        j = 0
+        while j in grid[i]:
+            better_grid[-1].append(grid[i][j])
+            j += 1
+        i += 1
+    for r in better_grid:
+        for c in r:
+            print(end=f"{c}\t")
+        print()
+
 grid = build_relative_grid(C)
 
 reverse_grid = {}
