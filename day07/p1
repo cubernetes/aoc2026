@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+
+points = {}
+for line in open(0).read().splitlines():
+    if "is at" in line:
+        point, _, _, coord = line.split()
+        x, y = coord.split(",")
+        points[point] = [int(x), int(y), "final", "is at"]
+    elif " from " in line:
+        point, _, delta, _, other_point = line.split()
+        dx, dy = delta.split(",")
+        points[point] = [dx, dy, "pending", "from", other_point]
+    elif "is between" in line:
+        point, _, _, point1, _, point2 = line.split()
+        points[point] = [point1, point2, "pending", "between"]
+
+while not all(loc[2] == "final" or loc[2] == "indeterminate" for loc in points.values()):
+    for point, loc in points.items():
+        if loc[2] == "final" or loc[2] == "indeterminate":
+            continue
+        elif loc[3] == "between":
+            p1, p2 = loc[:2]
+            if p1 not in points or p2 not in points:
+                points[point][2] = "indeterminate"
+            elif points[p1][2] == "final" and points[p2][2] == "final":
+                x1, y1 = points[p1][:2]
+                x2, y2 = points[p2][:2]
+                midx = (int(x2) + int(x1)) // 2
+                midy = (int(y2) + int(y1)) // 2
+                points[point] = [midx, midy, "final", "between"]
+            elif points[p1][2] == "indeterminate" or points[p2][2] == "indeterminate":
+                points[point][2] = "indeterminate"
+        elif loc[3] == "from":
+            other_point = loc[4]
+            if other_point not in points:
+                points[point][2] = "indeterminate"
+            elif points[other_point][2] == "final":
+                other_x, other_y = points[other_point][:2]
+                dx, dy = loc[:2]
+                x = int(other_x) + int(dx)
+                y = int(other_y) + int(dy)
+                points[point] = [x, y, "final", "from", other_point]
+            elif points[other_point][2] == "indeterminate":
+                points[point][2] = "indeterminate"
+
+for point, loc in points.items():
+    print(point, loc)
+
+print()
+print("Shovel is at", ",".join(map(str,points["SHOVEL"][:2])))
