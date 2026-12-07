@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+
+# TODO use enum. Mainly for speed
+# loc[2]
+# "final" == 1
+# "pending" == 2
+# loc[3]
+# "is at" == 1
+# "from" == 2
+# "between" == 3
+# "missing_p2" == 4
+# "adjacent" == 5
+points = {}
+for line in open(0).read().splitlines():
+    if "is at" in line:
+        point, _, _, coord = line.split()
+        x, y = coord.split(",")
+        if point not in points:
+            points[point] = []
+        points[point].append([int(x), int(y), 1, 1])
+    elif " from " in line:
+        point, _, delta, _, other_point = line.split()
+        dx, dy = delta.split(",")
+        if point not in points:
+            points[point] = []
+        dx = int(dx)
+        dy = int(dy)
+        points[point].append([dx, dy, 2, 2, other_point])
+        if other_point not in points:
+            points[other_point] = []
+        points[other_point].append([-int(dx), -int(dy), 2, 2, point])
+    elif "is between" in line:
+        point, _, _, point1, _, point2 = line.split()
+        if point not in points:
+            points[point] = []
+        points[point].append([float("-inf"), float("-inf"), 2, 3, point1, point2])
+        if point1 not in points:
+            points[point1] = []
+        points[point1].append([point, point2, 2, 5, point, point2])
+        if point2 not in points:
+            points[point2] = []
+        points[point2].append([point, point1, 2, 5, point, point1])
+
+finals = {}
+for p, locs in points.items():
+    x = y = None
+    for loc in locs:
+        if loc[2] == 1:
+            x, y = loc[:2]
+    if x is None:
+        continue
+    finals[p] = (x, y)
+prev_len_finals = 0
+while prev_len_finals != (prev_len_finals := len(finals)):
+    print(f"{prev_len_finals}/{len(points)}")
+    new_finals = {}
+    for p1, (x1, y1) in finals.items():
+        for p2, locs2 in points.items():
+            for i, loc in enumerate(locs2):
+                if loc[2] == 2:
+                    if loc[3] == 2 and loc[4] == p1:
+                        dx, dy = points[p2][i][:2]
+                        new_x, new_y = dx + x1, dy + y1
+                        points[p2][i] = (new_x, new_y, 1)
+                        print(f"Updating {p2} through 'from', adding {dx=}, {dy=} to other_point={p1}({x1}, {y1}), final=({new_x}, {new_y})")
+                        new_finals[p2] = (new_x, new_y)
+                    elif loc[3] == 4 and loc[5] == p1:
+                        x2, y2 = loc[0]
+                        new_x, new_y = 2 * x2 - x1, 2 * y2 - y1
+                        points[p2][i] = (new_x, new_y, 1)
+                        print(f"Updating {p2} through 'missing_p2', middle {loc[4]}({x2}, {y2}) and p2 {loc[5]}({x1}, {y1}), final=({new_x}, {new_y})")
+                        new_finals[p2] = (new_x, new_y)
+            if p2 not in finals or p2 == p1:
+                if p2 not in new_finals:
+                    continue
+                else:
+                    x2, y2 = new_finals[p2]
+            else:
+                x2, y2 = finals[p2]
+            for p3, locs3 in points.items():
+                for i, loc in enumerate(locs3):
+                    if loc[2] == 1 or loc[3] == 1 or loc[3] == 2 or loc[3] == 4:
+                        continue
+                    elif (loc[4] == p1 and loc[5] == p2) or (loc[4] == p2 and loc[5] == p1):
+                        if loc[3] == 3:
+                            new_x, new_y = (x1 + x2) // 2, (y1 + y2) // 2
+                            points[p3][i] = (new_x, new_y, 1)
+                            print(f"Updating {p3} through 'between', p1 {p1}({x1}, {y1}) and p2 {p2}({x2}, {y2}), final=({new_x}, {new_y})")
+                            new_finals[p3] = (new_x, new_y)
+                        else:
+                            if loc[1] == p1:
+                                print(f"Swapping {p1=} and {p2=} for 'adjacent' reconciliation, p3 was {points[p3][i]}!")
+                                x1, x2, y1, y2, p1, p2 = x2, x1, y2, y1, p2, p1
+                            new_x, new_y = 2 * x1 - x2, 2 * y1 - y2
+                            points[p3][i] = (new_x, new_y, 1)
+                            print(f"Updating {p3} through 'adjacent', middle {p1}({x1}, {y1}) and other {p2}({x2}, {y2}), final=({new_x}, {new_y})")
+                            new_finals[p3] = (new_x, new_y)
+    finals |= new_finals
+    print()
+    print(finals)
+    for point, locs in points.items():
+        print(point, locs)
+# Wrong answer: 20245,17294
+
+print("SHOVEL", ",".join(map(str,points["SHOVEL"][0][:2])))
+if "X" in points:
+    print("X", ",".join(map(str,points["X"][0][:2])))
+
+raise SystemExit(0)
+########################################################################################################################################
+# Failed attempts
+
+it = 0
+while not all(
+        any(loc[2] == "final" for loc in locs) or \
+        all(loc[2] == "indeterminate" for loc in locs)
+        for locs in points.values()):
+    it += 1
+    if it > 9999:
+        break
+    #print()
+    new_points = {}
+    for point, locs in points.items():
+        #print(point, locs)
+        for i, loc in enumerate(locs):
+            if loc[2] == "final":
+                x, y = loc[:2]
+                x, y = int(x), int(y)
+                for j, old_loc in enumerate(locs):
+                    if old_loc[2] == "final":
+                        continue
+                    elif old_loc[3] == "from":
+                        dx, dy = old_loc[:2]
+                        other_point = old_loc[4]
+                        points[point][j][0] = x
+                        points[point][j][1] = y
+                        points[point][j][2] = "final"
+
+                        points[other_point].append([x - int(dx), y - int(dy), "final", "is at"])
+                    elif old_loc[3] == "between":
+                        p1, p2 = old_loc[4:6]
+                        points[point][j][0] = x
+                        points[point][j][1] = y
+                        points[point][j][2] = "final"
+
+                        for i, loc in enumerate(points[p1]):
+                            if loc[3] == "adjacent":
+                                points[p1][i][0] = (x, y)
+                                points[p1][i][2] = "missing_p2"
+                        for i, loc in enumerate(points[p2]):
+                            if loc[3] == "adjacent":
+                                points[p2][i][0] = (x, y)
+                                points[p2][i][2] = "missing_p2"
+            elif loc[2] == "indeterminate":
+                continue
+            elif loc[3] == "between":
+                p1, p2 = loc[4:6]
+                if p1 not in points or p2 not in points:
+                    #points[point][i][2] = "indeterminate"
+                    pass
+                elif any(loc[2] == "final" for loc in points[p1]) and any(loc[2] == "final" for loc in points[p2]):
+                    loc1 = [loc for loc in points[p1] if loc[2] == "final"][0]
+                    loc2 = [loc for loc in points[p2] if loc[2] == "final"][0]
+                    x1, y1 = loc1[:2]
+                    x2, y2 = loc2[:2]
+                    midx = (int(x2) + int(x1)) // 2
+                    midy = (int(y2) + int(y1)) // 2
+                    points[point][i][0] = midx
+                    points[point][i][1] = midy
+                    points[point][i][2] = "final"
+                #elif all(loc[2] == "indeterminate" for loc in points[p1]) or all(loc[2] == "indeterminate" for loc in points[p2]):
+                #    points[point][i][2] = "indeterminate"
+            elif loc[3] == "from":
+                other_point = loc[4]
+                if other_point not in points:
+                    #points[point][i][2] = "indeterminate"
+                    pass
+                elif any(loc[2] == "final" for loc in points[other_point]):
+                    other_loc = [loc for loc in points[other_point] if loc[2] == "final"][0]
+                    other_x, other_y = other_loc[:2]
+                    dx, dy = loc[:2]
+                    x = int(other_x) + int(dx)
+                    y = int(other_y) + int(dy)
+                    points[point][i][0] = x
+                    points[point][i][1] = y
+                    points[point][i][2] = "final"
+                #elif all(loc[2] == "indeterminate" for loc in points[other_point]):
+                #    points[point][i][2] = "indeterminate"
+            elif loc[3] == "adjacent":
+                p1, p2 = loc[4:6]
+                if (p1 not in points or p2 not in points) and loc[2] == "pending":
+                    #points[point][i][2] = "indeterminate"
+                    pass
+                elif (loc[2] == "missing_p2" or any(loc[2] == "final" for loc in points[p1])) and \
+                      (loc[2] == "missing_p1" or any(loc[2] == "final" for loc in points[p2])):
+                    if loc[2] == "missing_p1":
+                        loc1 = [loc for loc in points[p1] if loc[2] == "final"][0]
+                        x1, y1 = loc1[:2]
+                        x2, y2 = p2
+                    elif loc[2] == "missing_p2":
+                        loc2 = [loc for loc in points[p2] if loc[2] == "final"][0]
+                        x2, y2 = loc2[:2]
+                        x1, y1 = p1
+                    adjx = 2 * int(x1) - int(x2)
+                    adjy = 2 * int(y1) - int(y2)
+                    points[point][i][0] = adjx
+                    points[point][i][1] = adjy
+                    points[point][i][2] = "final"
+                #elif all(loc[2] == "indeterminate" for loc in points[p1]) or all(loc[2] == "indeterminate" for loc in points[p2]):
+                #    points[point][i][2] = "indeterminate"
+
+
+###############################################################
+
+raise SystemExit(0)
+def count(loc, seen):
+    if loc[3] == "is at":
+        return 0
+    elif loc[3] == "from":
+        if loc[4] not in seen:
+            return 1
+        return 0
+    elif loc[3] == "between":
+        t = 0
+        if loc[4] not in seen:
+            t += 1
+        if loc[5] not in seen:
+            t += 1
+        return t
+    elif loc[3] == "adjacent":
+        t = 0
+        if isinstance(loc[0], str):
+            if loc[4] not in seen:
+                t += 1
+        if loc[5] not in seen:
+            t += 1
+        return t
+
+indent=2
+def print_deps(s, depth=0, seen=set()):
+    assert s in points, s
+
+    if s in seen:
+        print(end="\x1b[90m")
+        print(f"{' '*depth*indent}{s} ({len(points[s])} deps)")
+        return
+    seen.add(s)
+
+    #if any(loc[2] == "final" for loc in points[s]):
+    #    print(end="\x1b[32m")
+    #    print(f"{' '*depth}{s}")
+    #    return
+    #else:
+    #    print(end="\x1b[33m")
+    #    print(f"{' '*depth}{s}")
+    #print(f"{' '*depth*indent}{s} ({sum(count(loc, seen) for loc in points[s])} deps)")
+    #print(f"{' '*depth*indent}{s} ({len(points[s])} deps, {', '.join(f'from {loc[4]}' if loc[3] == 'from' else f'between {loc[4]} and {loc[5]}' if loc[3] == 'between' else f'adjacent to {loc[5]}' if loc[3] == 'missing_p2' else f'adjacent to {loc[4]} and {loc[5]}' if loc[3] == 'adjacent' else loc[3] for loc in points[s])})")
+    print(f"{' '*depth*indent}{s} ({len(points[s])} deps)")
+    for loc in points[s]:
+        if loc[3] == "is at":
+            print(end="\x1b[32m")
+            print(f"{' '*((depth+1)*indent)}is at", loc[:2])
+        elif loc[3] == "from":
+            print(end="\x1b[33m")
+            print_deps(loc[4], depth+1, seen)
+        elif loc[3] == "between":
+            print(end="\x1b[31m")
+            print_deps(loc[4], depth+1, seen)
+            print_deps(loc[5], depth+1, seen)
+        elif loc[3] == "adjacent":
+            print(end="\x1b[35m")
+            if isinstance(loc[0], str):
+                print(end="\x1b[31m")
+                print_deps(loc[4], depth+1, seen)
+            print_deps(loc[5], depth+1, seen)
+print_deps("X")
+
+raise SystemExit(0)
+def print_deps(start, depth=0, seen=set()):
+    if start in seen:
+        return
+    seen.add(start)
+    print(f"{' ' * depth}Deps of {start}:")
+    for loc in points[start]:
+        if loc[2] == "final":
+            print(end="\x1b[32m")
+        elif loc[2] == "missing_p2":
+            print(end="\x1b[33m")
+        elif loc[3] == "from":
+            print(end="\x1b[34m")
+        elif loc[3] == "between":
+            print(end="\x1b[31m")
+        elif loc[3] == "adjacent":
+            print(end="\x1b[31m")
+        print(f"{' ' * (depth + 1)}{loc}")
+    for loc in points[start]:
+        if loc[3] == "from":
+            print(end="\x1b[34m")
+            print_deps(loc[4], depth+1, seen)
+        elif loc[3] == "between":
+            print(end="\x1b[31m")
+            print_deps(loc[4], depth+1, seen)
+            print_deps(loc[5], depth+1, seen)
+        elif loc[3] == "adjacent":
+            print(end="\x1b[31m")
+            if isinstance(loc[0], str):
+                print_deps(loc[4], depth+1, seen)
+            print_deps(loc[5], depth+1, seen)
+#print()
+#for point, locs in points.items():
+#    print(point, locs)
+
+#print(end="\x1b[31m")
+#print_deps("X")
+#print(end="\x1b[m")
