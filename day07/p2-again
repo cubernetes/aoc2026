@@ -1,5 +1,185 @@
 #!/usr/bin/env python3
 
+from collections import Counter, defaultdict
+from copy import deepcopy
+
+points = {}
+for line in open(0).read().splitlines():
+    if "is at" in line:
+        point, _, _, coord = line.split()
+        x, y = coord.split(",")
+        if point not in points:
+            points[point] = []
+        points[point].append([int(x), int(y), "final", "is at"])
+    elif " from " in line:
+        point, _, delta, _, other_point = line.split()
+        dx, dy = delta.split(",")
+        if point not in points:
+            points[point] = []
+        dx = int(dx)
+        dy = int(dy)
+        points[point].append([dx, dy, "pending", "from", other_point])
+        if other_point not in points:
+            points[other_point] = []
+        points[other_point].append([-int(dx), -int(dy), "pending", "from", point])
+    elif "is between" in line:
+        point, _, _, point1, _, point2 = line.split()
+        if point not in points:
+            points[point] = []
+        points[point].append([float("-inf"), float("-inf"), "pending", "between", point1, point2])
+        if point1 not in points:
+            points[point1] = []
+        points[point1].append([point, point2, "pending", "adjacent", point, point2])
+        if point2 not in points:
+            points[point2] = []
+        points[point2].append([point, point1, "pending", "adjacent", point, point1])
+for point, locs in deepcopy(list(points.items())):
+    betweens = [loc for loc in locs if loc[3] == "between"]
+    for i, b1 in list(enumerate(betweens)):
+        p11 = b1[4]
+        p12 = b1[5]
+        for j, b2 in list(enumerate(betweens))[i+1:]:
+            p21 = b2[4]
+            p22 = b2[5]
+            if len(c := Counter([p11, p12, p21, p22])) == 3:
+                p1, p2 = [k for k, v in c.items() if v == 1]
+                print(f"Adding extra instructions since {p1}={p2}")
+                if p1 not in points:
+                    points[p1] = []
+                points[p1].append([0, 0, "pending", "from", p2])
+                if p2 not in points:
+                    points[p2] = []
+                points[p2].append([0, 0, "pending", "from", p1])
+    adjacents = [loc for loc in locs if loc[3] == "adjacent"]
+    for i, a1 in list(enumerate(adjacents)):
+        p11 = a1[4]
+        p12 = a1[5]
+        for j, a2 in list(enumerate(adjacents))[i+1:]:
+            p21 = a2[4]
+            p22 = a2[5]
+            if len(c := Counter([p11, p12, p21, p22])) == 3:
+                p1, p2 = [k for k, v in c.items() if v == 1]
+                print(f"Adding extra instructions since {p1}={p2}")
+                if p1 not in points:
+                    points[p1] = []
+                points[p1].append([0, 0, "pending", "from", p2])
+                if p2 not in points:
+                    points[p2] = []
+                points[p2].append([0, 0, "pending", "from", p1])
+
+it = 0
+while True:
+    it += 1
+    if it > 50:
+        break
+    print("Iteration", it)
+    for point, locs in points.items():
+        print(point, locs)
+    print()
+    for p1, locs1 in points.items():
+        x = y = None
+        for loc in locs1:
+            if loc[2] == "final":
+                x, y = loc[:2]
+        if None in (x, y):
+            continue
+        for p2, locs2 in points.items():
+            for i, loc in enumerate(locs2):
+                if tuple(loc[2:]) == ("pending", "from", p1):
+                    dx, dy = points[p2][i][:2]
+                    points[p2][i][0] = dx + x
+                    points[p2][i][1] = dy + y
+                    points[p2][i][2] = "final"
+                    print(f"Updating {p2} through 'from', adding {dx=}, {dy=} to other_point={p1}({x}, {y}), final=({dx + x}, {dy + y})")
+                elif loc[2] == "pending" and loc[3] == "missing_p2" and loc[5] == p1:
+                    x2, y2 = loc[0]
+                    points[p2][i][0] = 2 * x2 - x1
+                    points[p2][i][1] = 2 * y2 - y1
+                    points[p2][i][2] = "final"
+                    print(f"Updating {p2} through 'missing_p2', middle {loc[4]}({x2}, {y2}) and p2 {loc[5]}({x1}, {y1}), final=({old_x + x}, {old_y + y})")
+    for p1, locs1 in points.items():
+        x1 = y1 = None
+        for loc in locs1:
+            if loc[2] == "final":
+                x1, y1 = loc[:2]
+        if None in (x1, y1):
+            continue
+        for p2, locs2 in points.items():
+            x2 = y2 = None
+            for loc in locs2:
+                if loc[2] == "final":
+                    x2, y2 = loc[:2]
+            if None in (x2, y2):
+                continue
+            #print(f"Okay, {p1=}({x}, {y}), {p2=}({x}, {y})")
+            for p3, locs3 in points.items():
+                for i, loc in enumerate(locs3):
+                    if loc[2] == "pending" and loc[3] == "between" and set(loc[4:6]) == {p1, p2}:
+                        points[p3][i][0] = (x1 + x2) // 2
+                        points[p3][i][1] = (y1 + y2) // 2
+                        points[p3][i][2] = "final"
+                        print(f"Updating {p3} through 'between', p1 {p1}({x1}, {y1}) and p2 {p2}({x2}, {y2}), final=({(x1 + x2) // 2}, {(y1 + y2) // 2})")
+                    elif loc[2] == "pending" and loc[3] == "adjacent" and set(loc[4:6]) == {p1, p2}:
+                        if loc[1] == p1:
+                            print(f"Swapping {p1=} and {p2=} for 'adjacent' reconciliation, p3 was {points[p3][i]}!")
+                            x1, x2 = x2, x1
+                            y1, y2 = y2, y1
+                            p1, p2 = p2, p1
+                        points[p3][i][0] = 2 * x1 - x2
+                        points[p3][i][1] = 2 * y1 - y2
+                        points[p3][i][2] = "final"
+                        print(f"Updating {p3} through 'adjacent', middle {p1}({x1}, {y1}) and other {p2}({x2}, {y2}), final=({2 * x1 - x2}, {2 * y1 - y2})")
+    known_locs = sum(sum(1 for loc in locs if loc[2] == "final") for locs in points.values())
+    all_locs = sum(sum(1 for loc in locs) for locs in points.values())
+    print()
+    print(f"{known_locs}/{all_locs}")
+    if known_locs == all_locs:
+        break
+    print("-"*20)
+    print()
+print("#"*20)
+categorized_locs = {}
+for point, locs in points.items():
+    for loc in locs:
+        if loc[2] == "final":
+            if "final" not in categorized_locs:
+                categorized_locs["final"] = []
+            categorized_locs["final"].append((point, loc))
+        else:
+            if loc[3] not in categorized_locs:
+                categorized_locs[loc[3]] = []
+            categorized_locs[loc[3]].append((point, loc))
+def print_cat(cat):
+    print(f"{cat}{' (pending)' if cat != 'final' else ''}:")
+    if cat in categorized_locs:
+        for loc in categorized_locs[cat]:
+            print(f"{' '*4}{loc}")
+    else:
+        print(f"{' '*4}(empty)")
+print_cat("final")
+print_cat("is at")
+print_cat("from")
+print_cat("missing_p2")
+print_cat("between")
+print_cat("adjacent")
+print("SHOVEL", ",".join(map(str,points["SHOVEL"][0][:2])))
+if "X" in points:
+    print("X", ",".join(map(str,points["X"][0][:2])))
+raise SystemExit()
+
+
+
+
+
+
+
+
+
+
+
+
+#!/usr/bin/env python3
+
 # TODO use enum. Mainly for speed
 # loc[2]
 # "final" == 1
