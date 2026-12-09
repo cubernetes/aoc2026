@@ -1,5 +1,7 @@
 #! /usr/bin/env python3
 
+# terrible day
+
 # parse input, but don't interpret yet
 formulae = []
 prelim_formulae = []

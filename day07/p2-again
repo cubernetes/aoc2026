@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 
+# SOLUTION IS IN p2-gauss
+# THIS FILE IS A FAILED ATTEMPT
+# but I want to keep it in case future me wants to marvel at badly written code
+
 from collections import Counter, defaultdict
 from copy import deepcopy
 
