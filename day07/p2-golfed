@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+F,t,V=[],[],{}
+for l in open(0):
+ l=l.strip()
+ w=l.split()
+ V[w[0]]=0
+ if"is between"in l:
+  t.append(("between",w[0],w[3],w[5],0))
+  V[w[3]]=0
+  V[w[5]]=0
+ elif"is at"in l:
+  x,y=w[3].split(",")
+  x=int(x)
+  y=int(y)
+  t.append(("is at",w[0],x,y,0))
+ elif"from"in l:
+  dx,dy=w[2].split(",")
+  dx=int(dx)
+  dy=int(dy)
+  t.append(("from",w[0],dx,dy,w[4]))
+  V[w[4]]=0
+v=list(V)
+s=len(v)+1
+for f in t:
+ r=[[0,0]]*s
+ ft,P=f[:2]
+ i=v.index(P)
+ if ft=="is at":
+  x,y=f[2:4]
+  r[i]=[1,1]
+  r[s-1]=[-x,-y]
+ elif ft=="from":
+  dx,dy=f[2:4]
+  p=f[4]
+  j=v.index(p)
+  r[i]=[1,1]
+  r[j]=[-1,-1]
+  r[s-1]=[-dx,-dy]
+ elif ft=="between":
+  p1,p2=f[2:4]
+  p1_var_index=v.index(p1)
+  p2_var_index=v.index(p2)
+  r[i]=[2,2]
+  r[p1_var_index]=[-1,-1]
+  r[p2_var_index]=[-1,-1]
+ F.append(r)
+def eliminate(m,R,ignore_last):
+ for i in range(len(m)-ignore_last):
+  ox,_=m[i][l]
+  if ox:
+   for j in range(l,s):
+    x,y=m[i][j]
+    rx,ry=R[-1][j]
+    nx=x-rx*ox
+    ny=y-ry*ox
+    m[i][j]=[nx,ny]
+R=[]
+while 1:
+ l=s
+ for i,f in enumerate(F):
+  for j,var in enumerate(f):
+   if var!=[0,0]:
+    break
+  else:
+   del F[i]
+   continue
+  if j<l:
+   l=j
+   c=i
+ R.append(F[c])
+ del F[c]
+ x,y=R[-1][l]
+ if x!=1:
+  for j in range(l,s):
+   ox,oy=R[-1][j]
+   nx=ox/x
+   ny=oy/x
+   R[-1][j]=[nx,ny]
+ eliminate(R,R,1)
+ if not F:
+  break
+ eliminate(F,R,0)
+x_idx=v.index("X")
+for f in R:
+ if f[x_idx]==[1,1]:
+  break
+print(','.join(str(-int(c))for c in f[-1]))
