@@ -1,0 +1,140 @@
+#! /usr/bin/env python3
+
+# parse input, but don't interpret yet
+formulae = []
+prelim_formulae = []
+variables = {}
+for l in open(0):
+    l=l.strip()
+    words = l.split()
+    variables[words[0]] = None
+    if "is between" in l:
+        prelim_formulae.append(("between", words[0], words[3], words[5], None))
+        variables[words[3]] = None
+        variables[words[5]] = None
+    elif "is at" in l:
+        x, y = words[3].split(",")
+        x = int(x)
+        y = int(y)
+        prelim_formulae.append(("is at", words[0], x, y, None))
+    elif "from" in l:
+        dx, dy = words[2].split(",")
+        dx = int(dx)
+        dy = int(dy)
+        prelim_formulae.append(("from", words[0], dx, dy, words[4]))
+        variables[words[4]] = None
+# keep variables dictionary, but also make an indexed array (maps column index to point names)
+variable_list = list(variables)
+
+# interpret input, populate "formulae" list, which is just a huge (unaugmented) matrix
+# with all the constraints
+row_size = len(variable_list) + 1 # account for constant term
+for formula in prelim_formulae:
+    row = [[0, 0]] * row_size
+    formula_type, point = formula[:2]
+    variable_index = variable_list.index(point)
+    if formula_type == "is at":
+        x, y = formula[2:4]
+        row[variable_index] = [1, 1]
+        row[row_size - 1] = [-x, -y]
+    elif formula_type == "from":
+        dx, dy = formula[2:4]
+        other_point = formula[4]
+        other_variable_index = variable_list.index(other_point)
+        row[variable_index] = [1, 1]
+        row[other_variable_index] = [-1, -1]
+        row[row_size - 1] = [-dx, -dy]
+    elif formula_type == "between":
+        p1, p2 = formula[2:4]
+        p1_var_index = variable_list.index(p1)
+        p2_var_index = variable_list.index(p2)
+        row[variable_index] = [2, 2]
+        row[p1_var_index] = [-1, -1]
+        row[p2_var_index] = [-1, -1]
+    formulae.append(row)
+
+def eliminate(matrix, rref, ignore_last):
+    for i in range(len(matrix) - ignore_last):
+        other_x, other_y = matrix[i][leftmost]
+        if other_x == other_y == 0:
+            continue
+        assert other_x == other_y, f"{other_x=} != {other_y=}"
+        for j in range(leftmost, row_size):
+            x, y = matrix[i][j]
+            rx, ry = rref[-1][j]
+            nx = x - rx * other_x
+            ny = y - ry * other_x
+            matrix[i][j] = [nx, ny]
+
+# create new matrix in reduced row echelon form
+rref = []
+while True:
+    # find most left adjusted row
+    leftmost = row_size
+    candidate_row = None
+    for i, formula in enumerate(formulae):
+        for j, var in enumerate(formula):
+            if var != [0, 0]:
+                break
+        else:
+            # Evict rows made up of just zeros
+            del formulae[i]
+            continue
+        if j < leftmost:
+            leftmost = j
+            candidate_row = i
+
+    # add to rref and remove from formulae matrix
+    # we're done when formulae is empty (break is further down below)
+    rref.append(formulae[candidate_row])
+    del formulae[candidate_row]
+
+    x, y = rref[-1][leftmost]
+    # must be the same, otherwise the math doesn't make sense
+    assert x == y
+
+    # normalize
+    if x != 1:
+        for j in range(leftmost, row_size):
+            ox, oy = rref[-1][j]
+            nx = ox / x
+            ny = oy / x
+            rref[-1][j] = [nx, ny]
+
+    # eliminate up
+    eliminate(rref, rref, 1)
+
+    if not formulae:
+        break
+
+    # eliminate down
+    eliminate(formulae, rref, 0)
+
+# 0,0 is grey, diagonal is red, X column is green. Best viewed in `column -t -s';' | less -SFLNXR`
+def print_rref():
+    for i, formula in enumerate(rref):
+        for j, var in enumerate(formula):
+            if j == variable_list.index("X"):
+                print(end="\x1b[32m")
+            elif i == j:
+                print(end="\x1b[31m")
+            elif var == (0, 0):
+                print(end="\x1b[90m")
+            print(end=f"{','.join(map(str,(c if c != -0 else 0 for c in var)))}{'' if j == len(formula)-1 else ';'}")
+            print(end="\x1b[m")
+        print()
+
+x_idx = variable_list.index("X")
+for formula in rref:
+    if formula[x_idx] == [1, 1]:
+        for j, var in enumerate(formula[:-1]):
+            if j == x_idx:
+                continue
+            # After Gauss-Jordan elimination, X should be the only entry in that row with [1,1].
+            if var != [0, 0]:
+                print("Position of X could not be uniquely determined")
+                raise SystemExit(1)
+        print(','.join(str(-int(c)) for c in formula[-1]))
+        break
+else:
+    print("No solution found")
